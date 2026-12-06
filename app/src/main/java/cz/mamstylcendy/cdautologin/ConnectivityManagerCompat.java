@@ -11,6 +11,7 @@ import android.net.RouteInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 
+import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 
 import java.net.InetAddress;
@@ -20,7 +21,11 @@ import java.util.List;
 
 public class ConnectivityManagerCompat {
 
+    @Nullable
     public static Network getBoundOrActiveNetwork(ConnectivityManager cm) {
+        if (cm == null) {
+            return null;
+        }
         Network network = cm.getBoundNetworkForProcess();
         if (network != null) {
             return network;
@@ -28,27 +33,38 @@ public class ConnectivityManagerCompat {
         return cm.getActiveNetwork();
     }
 
+    @Nullable
     public static InetAddress getDefaultGateway(Context context) {
+        return getDefaultGateway(context, null);
+    }
+
+    @Nullable
+    public static InetAddress getDefaultGateway(Context context, @Nullable Network targetNetwork) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return getDefaultGatewayAPI23(context);
+            return getDefaultGatewayAPI23(context, targetNetwork);
         } else {
             return getDefaultGatewayBelow23(context);
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.M)
-    private static InetAddress getDefaultGatewayAPI23(Context context) {
+    @Nullable
+    private static InetAddress getDefaultGatewayAPI23(Context context, @Nullable Network targetNetwork) {
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) {
             return null;
         }
-        LinkProperties linkProperties = cm.getLinkProperties(getBoundOrActiveNetwork(cm));
+        Network net = targetNetwork != null ? targetNetwork : getBoundOrActiveNetwork(cm);
+        if (net == null) {
+            return null;
+        }
+        LinkProperties linkProperties = cm.getLinkProperties(net);
         if (linkProperties == null) {
             return null;
         }
         List<RouteInfo> routes = linkProperties.getRoutes();
         for (RouteInfo route : routes) {
-            if (route.isDefaultRoute()) {
+            if (route.isDefaultRoute() && route.getGateway() != null) {
                 return route.getGateway();
             }
         }
@@ -56,31 +72,41 @@ public class ConnectivityManagerCompat {
     }
 
     @SuppressWarnings("deprecation")
+    @Nullable
     private static InetAddress getDefaultGatewayBelow23(Context context) {
         DhcpInfo dhcpInfo = getDHCPInfo(context);
-
         if (dhcpInfo == null) {
             return null;
         }
-
         return convertIPAddressInt(dhcpInfo.gateway);
     }
 
+    @Nullable
     public static List<InetAddress> getDNSServers(Context context) {
+        return getDNSServers(context, null);
+    }
+
+    @Nullable
+    public static List<InetAddress> getDNSServers(Context context, @Nullable Network targetNetwork) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return getDNSServersAPI23(context);
+            return getDNSServersAPI23(context, targetNetwork);
         } else {
             return getDNSServersBelow23(context);
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.M)
-    private static List<InetAddress> getDNSServersAPI23(Context context) {
+    @Nullable
+    private static List<InetAddress> getDNSServersAPI23(Context context, @Nullable Network targetNetwork) {
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) {
             return null;
         }
-        LinkProperties linkProperties = cm.getLinkProperties(getBoundOrActiveNetwork(cm));
+        Network net = targetNetwork != null ? targetNetwork : getBoundOrActiveNetwork(cm);
+        if (net == null) {
+            return null;
+        }
+        LinkProperties linkProperties = cm.getLinkProperties(net);
         if (linkProperties == null) {
             return null;
         }
@@ -88,13 +114,12 @@ public class ConnectivityManagerCompat {
     }
 
     @SuppressWarnings("deprecation")
+    @Nullable
     private static List<InetAddress> getDNSServersBelow23(Context context) {
         DhcpInfo dhcpInfo = getDHCPInfo(context);
-
         if (dhcpInfo == null) {
             return null;
         }
-
         List<InetAddress> dnsServers = new ArrayList<>();
         if (dhcpInfo.dns1 != 0) {
             dnsServers.add(convertIPAddressInt(dhcpInfo.dns1));
@@ -106,6 +131,7 @@ public class ConnectivityManagerCompat {
     }
 
     @SuppressWarnings("deprecation")
+    @Nullable
     private static DhcpInfo getDHCPInfo(Context context) {
         WifiManager wifiManager = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         if (wifiManager == null) {
@@ -127,20 +153,24 @@ public class ConnectivityManagerCompat {
     }
 
     public static boolean isConnectedToWifi(Context context) {
+        return isConnectedToWifi(context, null);
+    }
+
+    public static boolean isConnectedToWifi(Context context, @Nullable Network targetNetwork) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return isConnectedToWifiAPI23(context);
+            return isConnectedToWifiAPI23(context, targetNetwork);
         } else {
             return isConnectedToWifiBelow23(context);
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.M)
-    private static boolean isConnectedToWifiAPI23(Context context) {
+    private static boolean isConnectedToWifiAPI23(Context context, @Nullable Network targetNetwork) {
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) {
             return false;
         }
-        Network network = getBoundOrActiveNetwork(cm);
+        Network network = targetNetwork != null ? targetNetwork : getBoundOrActiveNetwork(cm);
         if (network == null) {
             return false;
         }

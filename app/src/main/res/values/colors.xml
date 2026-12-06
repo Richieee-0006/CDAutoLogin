@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#2874B2</color>
-    <color name="colorPrimaryDark">#2A3756</color>
-    <color name="colorAccent">#03DAC5</color>
+    <!-- Consistent ČD Najbrt Light palette (4.5:1+ WCAG AA contrast) -->
+    <color name="colorPrimary">#0066B3</color>
+    <color name="colorPrimaryDark">#004B87</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+    <color name="colorPrimaryContainer">#DCEEFB</color>
+    <color name="colorOnPrimaryContainer">#002B4D</color>
+
+    <color name="colorBackground">#F4F7FA</color>
+    <color name="colorSurface">#FFFFFF</color>
+    <color name="colorSurfaceVariant">#EBF1F6</color>
+    <color name="colorOutlineVariant">#D5E0EB</color>
+
+    <color name="colorTextPrimary">#0F172A</color>
+    <color name="colorTextSecondary">#475569</color>
+
+    <color name="status_idle">#64748B</color>
+    <color name="status_active">#0066B3</color>
+    <color name="status_success">#15803D</color>
+    <color name="status_warning">#B45309</color>
+    <color name="status_error">#B91C1C</color>
 </resources>

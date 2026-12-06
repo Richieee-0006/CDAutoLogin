@@ -6,41 +6,40 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import com.sun.net.httpserver.HttpServer;
-
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import okhttp3.Dns;
+import okhttp3.mockwebserver.Dispatcher;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import okhttp3.mockwebserver.RecordedRequest;
 
 public class CDWiFiLoginImplTest {
 
-    private HttpServer server;
+    private MockWebServer server;
     private String baseUrl;
     private final Dns loopbackDns = hostname -> Collections.singletonList(InetAddress.getByName("127.0.0.1"));
 
     @Before
     public void setUp() throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.start();
-        baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+        server = new MockWebServer();
+        server.start(InetAddress.getByName("127.0.0.1"), 0);
+        baseUrl = "http://127.0.0.1:" + server.getPort();
     }
 
     @After
-    public void tearDown() {
+    public void tearDown() throws IOException {
         if (server != null) {
-            server.stop(0);
+            server.shutdown();
         }
     }
 
@@ -106,57 +105,53 @@ public class CDWiFiLoginImplTest {
 
     @Test
     public void passengeraEndToEndLogin_succeeds() throws Exception {
-        AtomicReference<String> authQuery = new AtomicReference<>();
-        server.createContext("/generate_204", ex -> {
-            ex.getResponseHeaders().add("Location", baseUrl + "/captive");
-            ex.sendResponseHeaders(302, -1);
-            ex.close();
-        });
-        server.createContext("/captive", ex -> {
-            byte[] body = "<html><title>On Board Portal</title></html>".getBytes(StandardCharsets.UTF_8);
-            ex.sendResponseHeaders(200, body.length);
-            try (OutputStream os = ex.getResponseBody()) {
-                os.write(body);
+        AtomicReference<String> authPath = new AtomicReference<>();
+        server.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                String path = request.getPath();
+                if ("/generate_204".equals(path)) {
+                    return new MockResponse().setResponseCode(302).addHeader("Location", baseUrl + "/captive");
+                }
+                if ("/captive".equals(path)) {
+                    return new MockResponse().setResponseCode(200).setBody("<html><title>On Board Portal</title></html>");
+                }
+                if (path != null && path.startsWith("/portal/api/vehicle/gateway/user/authenticate")) {
+                    authPath.set(path);
+                    return new MockResponse().setResponseCode(307)
+                            .addHeader("Location", baseUrl + "/portal/api/vehicle/gateway/user/success");
+                }
+                return new MockResponse().setResponseCode(404);
             }
-        });
-        server.createContext("/portal/api/vehicle/gateway/user/authenticate", ex -> {
-            authQuery.set(ex.getRequestURI().getQuery());
-            ex.getResponseHeaders().add("Location", baseUrl + "/portal/api/vehicle/gateway/user/success");
-            ex.sendResponseHeaders(307, -1);
-            ex.close();
         });
 
         CDWiFiLoginImpl impl = new CDWiFiLoginImpl(baseUrl + "/generate_204", baseUrl, loopbackDns, "127.0.0.1");
         CaptivePortalInfo info = impl.detectCaptivePortal();
         assertEquals(CDCaptiveType.CDWIFI_PASSENGERA, info.type);
         assertTrue(impl.cdWifiLogin(info));
-        assertNotNull(authQuery.get());
-        assertTrue(authQuery.get().contains("category=internet"));
+        assertNotNull(authPath.get());
+        assertTrue(authPath.get().contains("category=internet"));
     }
 
     @Test
     public void legacyBasicPortalEndToEndLogin_submitsSecretAndEula() throws Exception {
         AtomicReference<String> postedBody = new AtomicReference<>();
-        server.createContext("/generate_204", ex -> {
-            ex.getResponseHeaders().add("Location", baseUrl + "/portal/");
-            ex.sendResponseHeaders(302, -1);
-            ex.close();
-        });
-        server.createContext("/portal/", ex -> {
-            byte[] body = "<form action='/portal/accept'><input name='secret' value='sec99'/></form>"
-                    .getBytes(StandardCharsets.UTF_8);
-            ex.sendResponseHeaders(200, body.length);
-            try (OutputStream os = ex.getResponseBody()) {
-                os.write(body);
-            }
-        });
-        server.createContext("/portal/accept", ex -> {
-            byte[] reqBytes = ex.getRequestBody().readAllBytes();
-            postedBody.set(new String(reqBytes, StandardCharsets.UTF_8));
-            byte[] ok = "<html>Connected</html>".getBytes(StandardCharsets.UTF_8);
-            ex.sendResponseHeaders(200, ok.length);
-            try (OutputStream os = ex.getResponseBody()) {
-                os.write(ok);
+        server.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest request) {
+                String path = request.getPath();
+                if ("/generate_204".equals(path)) {
+                    return new MockResponse().setResponseCode(302).addHeader("Location", baseUrl + "/portal/");
+                }
+                if ("/portal/".equals(path)) {
+                    return new MockResponse().setResponseCode(200)
+                            .setBody("<form action='/portal/accept'><input name='secret' value='sec99'/></form>");
+                }
+                if ("/portal/accept".equals(path)) {
+                    postedBody.set(request.getBody().readUtf8());
+                    return new MockResponse().setResponseCode(200).setBody("<html>Connected</html>");
+                }
+                return new MockResponse().setResponseCode(404);
             }
         });
 
@@ -171,11 +166,7 @@ public class CDWiFiLoginImplTest {
 
     @Test
     public void unknownCaptivePortal_isRejected() throws Exception {
-        server.createContext("/generate_204", ex -> {
-            ex.getResponseHeaders().add("Location", "http://hotel-wifi.example/login");
-            ex.sendResponseHeaders(302, -1);
-            ex.close();
-        });
+        server.enqueue(new MockResponse().setResponseCode(302).addHeader("Location", "http://hotel-wifi.example/login"));
 
         CDWiFiLoginImpl impl = new CDWiFiLoginImpl(baseUrl + "/generate_204", baseUrl, loopbackDns, "127.0.0.1");
         CaptivePortalInfo info = impl.detectCaptivePortal();

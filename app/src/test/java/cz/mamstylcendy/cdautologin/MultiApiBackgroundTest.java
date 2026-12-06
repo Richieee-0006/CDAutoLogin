@@ -28,8 +28,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowConnectivityManager;
 import org.robolectric.shadows.ShadowNetworkCapabilities;
 import org.robolectric.shadows.ShadowPendingIntent;
@@ -60,7 +60,7 @@ public class MultiApiBackgroundTest {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             assertTrue(registered);
             PendingIntent pi = CaptivePortalMonitor.createPendingIntent(context);
-            ShadowPendingIntent shadowPi = Shadows.shadowOf(pi);
+            ShadowPendingIntent shadowPi = Shadow.extract(pi);
             assertNotNull(shadowPi.getSavedIntent().getComponent());
             assertEquals(
                     CaptivePortalReceiver.class.getName(),
@@ -87,7 +87,7 @@ public class MultiApiBackgroundTest {
     @Test
     public void captivePortalReceiver_ignoresCellularOnlyAndAcceptsCaptiveWifi() throws Exception {
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-        ShadowConnectivityManager shadowCm = Shadows.shadowOf(cm);
+        ShadowConnectivityManager shadowCm = Shadow.extract(cm);
         Network activeNet = cm.getActiveNetwork();
         if (activeNet == null) {
             return;
@@ -95,7 +95,7 @@ public class MultiApiBackgroundTest {
 
         // Case 1: Cellular-only network without captive portal -> must NOT enqueue.
         NetworkCapabilities cellCaps = ShadowNetworkCapabilities.newInstance();
-        Shadows.shadowOf(cellCaps).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR);
+        ((ShadowNetworkCapabilities) Shadow.extract(cellCaps)).addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR);
         shadowCm.setNetworkCapabilities(activeNet, cellCaps);
 
         CaptivePortalReceiver receiver = new CaptivePortalReceiver();
@@ -109,8 +109,9 @@ public class MultiApiBackgroundTest {
 
         // Case 2: Wi-Fi with NET_CAPABILITY_CAPTIVE_PORTAL -> MUST enqueue.
         NetworkCapabilities captiveCaps = ShadowNetworkCapabilities.newInstance();
-        Shadows.shadowOf(captiveCaps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
-        Shadows.shadowOf(captiveCaps).addCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
+        ShadowNetworkCapabilities shadowCaptiveCaps = Shadow.extract(captiveCaps);
+        shadowCaptiveCaps.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        shadowCaptiveCaps.addCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
         shadowCm.setNetworkCapabilities(activeNet, captiveCaps);
 
         Intent wifiIntent = new Intent(CaptivePortalReceiver.ACTION_CAPTIVE_PORTAL_NETWORK);

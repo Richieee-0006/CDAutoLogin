@@ -172,18 +172,40 @@ public class BackgroundLoginWorker extends Worker {
         }
         long handle = getInputData().getLong(DATA_NETWORK_HANDLE, NO_NETWORK_HANDLE);
         if (handle != NO_NETWORK_HANDLE) {
-            try {
-                Network fromHandle = Network.fromNetworkHandle(handle);
-                NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(fromHandle);
-                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                    Log.i(TAG, "Resolved explicit captive WLAN handle: " + handle);
-                    return fromHandle;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                try {
+                    Network fromHandle = Network.fromNetworkHandle(handle);
+                    NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(fromHandle);
+                    if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                        Log.i(TAG, "Resolved explicit captive WLAN handle: " + handle);
+                        return fromHandle;
+                    }
+                } catch (IllegalArgumentException ex) {
+                    Log.w(TAG, "Invalid network handle " + handle, ex);
                 }
-            } catch (IllegalArgumentException ex) {
-                Log.w(TAG, "Invalid network handle " + handle, ex);
+            } else {
+                Network matched = findWifiNetworkByHandle(handle);
+                if (matched != null) {
+                    Log.i(TAG, "Matched captive WLAN handle via scan (API < 28): " + handle);
+                    return matched;
+                }
             }
         }
         return getCaptiveWlanNetwork();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Nullable
+    private Network findWifiNetworkByHandle(long handle) {
+        for (Network net : connectivityManager.getAllNetworks()) {
+            if (net.getNetworkHandle() == handle) {
+                NetworkCapabilities caps = connectivityManager.getNetworkCapabilities(net);
+                if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+                    return net;
+                }
+            }
+        }
+        return null;
     }
 
     private void bindProcessToTargetNetwork(@Nullable Network captiveWlan) {

@@ -15,6 +15,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -23,6 +24,16 @@ import org.junit.runner.RunWith;
  */
 @RunWith(AndroidJUnit4.class)
 public class MainActivityInstrumentedTest {
+
+    @Before
+    public void suppressFirstRunDialogs() {
+        Context appContext = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        // Suppress first-run hibernation AlertDialog on API 30+ so Espresso inspects MainActivity directly.
+        appContext.getSharedPreferences(appContext.getPackageName(), Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("hibernation_dialog_suppress", true)
+                .commit();
+    }
 
     @Test
     public void mainActivity_rendersModernUiAndHandlesLoginClickWithoutCrash() {
